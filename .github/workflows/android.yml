@@ -1,0 +1,55 @@
+name: Build FW Clicker
+on:
+  push:
+    paths:
+      - 'FW-Clicker-*-source.zip'
+      - '.github/workflows/android.yml'
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare source
+        id: project
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            archive=$(find . -maxdepth 1 -name 'FW-Clicker-*-source.zip' | sort -V | tail -n 1)
+            test -n "$archive"
+            unzip -q "$archive" -d "$RUNNER_TEMP/fw-source"
+            test -f "$RUNNER_TEMP/fw-source/FW-Clicker/settings.gradle.kts"
+            echo "dir=$RUNNER_TEMP/fw-source/FW-Clicker" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FW-Clicker-debug
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Lint
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.project.outcome == 'success'
+        with:
+          name: lint-report
+          path: ${{ steps.project.outputs.dir }}/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
