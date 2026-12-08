@@ -1,0 +1,88 @@
+name: Publish signed FW Clicker APK
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag matching versionName (for example v0.1.6-alpha)'
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare source and SDK
+        id: project
+        shell: bash
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            dir="$GITHUB_WORKSPACE"
+          else
+            archive=$(find . -maxdepth 1 -name 'FW-Clicker-*-source.zip' | sort -V | tail -n 1)
+            test -n "$archive"
+            unzip -q "$archive" -d "$RUNNER_TEMP/fw-source"
+            dir="$RUNNER_TEMP/fw-source/FW-Clicker"
+          fi
+          test -f "$dir/app/build.gradle.kts"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9]*\)$/\1/p' "$dir/app/build.gradle.kts")
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"$/\1/p' "$dir/app/build.gradle.kts")
+          test -n "$code"; test -n "$version"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then manager=$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1); fi
+          test -x "$manager"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          if [ ! -f "$sdk/platforms/android-35/android.jar" ] || [ ! -x "$sdk/build-tools/35.0.0/apksigner" ]; then "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'; fi
+      - name: Validate signing setup and version
+        env:
+          KEYSTORE: ${{ secrets.FW_SIGNING_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.FW_SIGNING_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.FW_SIGNING_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.FW_SIGNING_KEY_ALIAS }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ steps.project.outputs.version }}
+        run: |
+          test "$TAG" = "v$VERSION"
+          if [ -z "$KEYSTORE" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_PASS" ] || [ -z "$ALIAS" ]; then
+            echo '::error::Configure the permanent private signing key in GitHub Actions secrets before publishing.'; exit 1
+          fi
+      - name: Build and lint release
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon :app:assembleRelease :app:lintRelease
+      - name: Sign and verify APK
+        env:
+          KEYSTORE: ${{ secrets.FW_SIGNING_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.FW_SIGNING_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.FW_SIGNING_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.FW_SIGNING_KEY_ALIAS }}
+          PROJECT: ${{ steps.project.outputs.dir }}
+          CODE: ${{ steps.project.outputs.code }}
+        shell: bash
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/fw-release.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -f 4 "$PROJECT/app/build/outputs/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$RUNNER_TEMP/FW-Clicker-$CODE.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/FW-Clicker-$CODE.apk"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CODE: ${{ steps.project.outputs.code }}
+        run: gh release create "$TAG" "$RUNNER_TEMP/FW-Clicker-$CODE.apk" --target "$GITHUB_SHA" --title "FW Clicker $TAG" --notes 'Signed FW Clicker testing release.' --prerelease
