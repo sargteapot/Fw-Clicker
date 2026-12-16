@@ -1,0 +1,16 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#80BAFF</item>
+        <item name="android:colorControlNormal">#A9B8C9</item>
+        <item name="android:colorControlActivated">#80BAFF</item>
+        <item name="android:colorBackground">#172431</item>
+        <item name="android:textColorPrimary">#F3F5F8</item>
+        <item name="android:textColorSecondary">#A9B8C9</item>
+        <item name="android:windowBackground">#101923</item>
+        <item name="android:statusBarColor">#101923</item>
+        <item name="android:navigationBarColor">#101923</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <string name="accessibility_description">FW Clicker uses accessibility only to perform user-configured taps, holds and drags and show its floating controls. If enabled, a volume-button shortcut reveals controls or stops an active routine; other key events are passed through and are not stored. It does not read window content or take screenshots. Network access is used only for user-requested update checks and downloads from GitHub. You can stop automation and disable the service at any time.</string>
+</resources>

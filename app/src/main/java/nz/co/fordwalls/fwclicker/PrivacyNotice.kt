@@ -1,0 +1,7 @@
+package nz.co.fordwalls.fwclicker
+
+object PrivacyNotice {
+    const val POLICY="https://github.com/sargteapot/Fw-Clicker/blob/main/PRIVACY.md"
+    const val ACCESSIBILITY="FW Clicker uses Android Accessibility to perform taps, holds and swipes that you configure, and to display its floating controller over other apps. It can interact with other apps at your chosen coordinates, including triggering actions you did not intend. Only run routines on safe screens where automation is permitted. Never automate payments, passwords, permission prompts or security settings. The optional volume shortcut handles volume keys during a running routine; other key events are not used or stored. FW Clicker does not read screen contents, take screenshots, collect typed text or send accessibility data off your device. You can stop routines, close the controller or disable the service at any time. Agree only if you understand these capabilities. Android will ask separately whether to enable the service."
+    const val DATA="Your routines and settings stay in private local app storage unless you export them yourself. Manual update checks and APK downloads connect to GitHub, which receives normal connection information such as your IP address. There are no analytics, advertising SDKs or FW Clicker accounts. Android asks you to approve installation of updates. Review or revoke consent here at any time."
+}
